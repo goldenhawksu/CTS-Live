@@ -465,7 +465,7 @@ export default function App() {
     if (live.transcript.length === 0) return;
     const isTranslate = mode !== 'ai-chat';
     const text = formatTranscriptForExport(
-      `声境 Live — ${isTranslate ? activeModeMeta.title : activeScenario.name}`,
+      `CTS-静听 — ${isTranslate ? activeModeMeta.title : activeScenario.name}`,
       live.transcript,
       isTranslate
     );
@@ -512,7 +512,7 @@ export default function App() {
             }}
             className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            CTS声境
+            CTS-静听
           </a>
 
           {/* Zone 2 (Desktop): Clean single-line navigation links */}

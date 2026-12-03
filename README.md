@@ -1,55 +1,11 @@
-# CTS-Live — Deno Deploy
+# CTS-静听 — Deno Deploy
 
-The existing Express HTTP server and `ws` WebSocket endpoint run under Deno's
-Node compatibility layer. The React UI is built with Vite and served from `dist`.
-This is a **dynamic application**, not a static-only Vite deployment.
-
-## Local verification
-
-With Deno 2.9.6 (the locally verified build runtime):
-
-```sh
-deno install --allow-scripts --frozen --minimum-dependency-age=0
-deno task build
-deno task test
-deno check server.ts
-# Optional full application TypeScript check:
-deno run -A npm:typescript@^7.0.2/tsc --noEmit
-# Start the production server; Ctrl-C to stop:
-deno task start
-```
-
-`start` sets `NODE_ENV=production`; the default port is 3000 (`PORT` overrides
-it). Tests start an isolated production child process on port 3108, clear its
-environment/default key, and stop it afterward. Run the build before the tests.
-The Deno tests are checked by `deno test`, separately from the application
-`tsconfig.json`.
-
-`deno.lock` pins the dependency graph; the config enables frozen-lockfile
-checking and automatic `node_modules` installation. The Vite task deliberately
-uses the same version range as `package.json`, so it resolves through the locked
-specifier rather than an unpinned `npm:vite` wildcard. For intentional dependency
-updates only, run `deno install --frozen=false --allow-scripts
---minimum-dependency-age=0` and review the resulting lockfile before committing.
-`--minimum-dependency-age=0` permits the recently published Google SDK; it is not
-a replacement for reviewing dependencies. Do not commit `node_modules`, `dist`,
-or `.env` files; the existing `.gitignore` excludes them.
-
-### Deno 2.5 compatibility caveat
-
-The production HTTP server and all eight HTTP/WebSocket regression steps were
-also verified locally on Deno **2.5.6**. However, the locked Vite **8.4.1** build
-fails on that version because its `node:util` does not export `parseEnv`.
-The same build succeeds on Deno **2.9.6**. Use a build runtime with that API;
-check the actual Deploy build logs/runtime rather than assuming an older
-runtime mentioned in documentation is sufficient. This repository does not
-shim Node APIs or downgrade the Vite/plugin dependency stack. A successful local
-build on 2.9.6 alone does not prove the hosted build will succeed.
+Express serves the Vite-built React UI, HTTP APIs and `/ws/live` through Deno's
+Node compatibility layer. Deploy as a **dynamic** application, not a static site.
 
 ## GitHub-linked deployment (new Deno Deploy)
 
-Use [console.deno.com](https://console.deno.com/) and link the GitHub repository
-`goldenhawksu/CTS-Live`. Configure the app as follows:
+Link `goldenhawksu/CTS-Live` at https://console.deno.com/ and configure:
 
 | Setting | Value |
 | --- | --- |
@@ -61,40 +17,59 @@ Use [console.deno.com](https://console.deno.com/) and link the GitHub repository
 | Entrypoint | `server.ts` |
 | Runtime arguments | Empty |
 | Runtime working directory | Repository root/default |
-| Environment variable | `NODE_ENV=production` in Production and Development/preview contexts |
-| Default upstream key | Do **not** set `GEMINI_API_KEY` for BYOK deployment |
+| Environment | `NODE_ENV=production` in Production and preview contexts |
+| Access control | Set `ACCESS_PASSWORD` as a server-side secret |
+| Built-in upstream | Set `GEMINI_API_KEY` as a server-side secret |
 
-Deploy executes the entrypoint directly, not `deno task start`, so setting
-`NODE_ENV=production` in the runtime contexts is essential. Otherwise the server
-tries to load Vite's development middleware. Keep `dist` in the build artifact,
-not in git. The Express server serves the UI and `/api/*`; `ws` handles
-`/ws/live`. Do not select static-only `dist` hosting: that would omit the API and
-WebSocket backend.
+The runtime executes `server.ts` directly, not `deno task start`; the production
+environment variable is therefore required. Keep `dist` in the build artifact,
+not in git. No password or API key belongs in source, a `VITE_*` variable, or the
+frontend build. Set runtime secrets in both Production and preview contexts if
+both should work. Configure the access password before enabling a shared key.
 
-After the linked build succeeds, inspect its actual production URL and verify:
+The custom upstream/key UI remains available. For optional BYOK-only operation,
+omit `GEMINI_API_KEY`; users then enable custom upstream and enter their own
+HTTPS Gemini-compatible Base URL and key. Keys entered there are sent to this
+application's backend, so users must trust its operator.
 
-- `/api/health` returns `ok: true` and `hasApiKey: false`.
-- `/` and its bundled assets load, and a client-side route serves the SPA.
-- A real WebSocket connection to `wss://<your-domain>/ws/live` upgrades;
-  invalid JSON receives an error, and `{"type":"stop"}` receives
-  `{"type":"closed","reason":"user_stopped"}`.
+## Local verification
 
-Consult the current [Deploy setup](https://docs.deno.com/deploy/getting_started/)
-and [build configuration](https://docs.deno.com/deploy/reference/builds/)
-documentation if dashboard labels change.
+Verified runtime: Deno 2.9.6. The hosted build should also use a current Deno
+runtime: Vite 8.4.1 cannot build on Deno 2.5.6 because `node:util.parseEnv` is
+missing. Do not assume a successful build on a newer local runtime proves an
+older hosted runtime is compatible.
 
-## BYOK operation and verification limits
+```sh
+deno install --allow-scripts --frozen --minimum-dependency-age=0
+deno task build
+deno task test
+deno check server.ts
+deno run -A npm:typescript@^7.0.2/tsc --noEmit
+deno task start
+```
 
-The custom upstream/key UI is unchanged. With no server default key, users must
-enable the custom upstream option, enter an HTTPS Gemini-compatible Base URL
-(for Google, `https://generativelanguage.googleapis.com`), and provide their own
-API key. The server validates and proxies their requests; no key is embedded in
-the frontend build by this adaptation. Only use this with a service/operator
-you trust: a key entered in the UI is sent to this application's backend.
+`start` sets `NODE_ENV=production`; `PORT` overrides the default 3000. Tests use
+isolated production child processes without a real upstream key and shut them
+down afterward. Build first. Deno tests are type-checked by `deno test`, separately
+from the application `tsconfig.json`.
 
-There is no added login or application access control. Missing/invalid local
-configuration returns an error instead of using a shared server key. The
-credential-free tests verify HTTP serving, protocol validation and stop flows;
-they **do not** verify any default model's availability, upstream Live/audio,
-microphone capture, or translation. Those need separate HTTPS browser and
-upstream-key acceptance testing.
+The frozen `deno.lock` pins dependency resolution; `nodeModulesDir: auto` enables
+automatic npm installation. The Vite task uses the same locked specifier as
+`package.json`. For intentional dependency updates only, use
+`deno install --frozen=false --allow-scripts --minimum-dependency-age=0`, then
+review the lockfile. The age override permits recently published dependencies;
+it is not a substitute for review. Never commit `node_modules`, `dist`, or `.env`.
+
+## Acceptance checklist
+
+- Inspect the actual successful revision and Production domain after GitHub push.
+- Open HTTPS: title and UI show CTS-静听, with a password gate before API use.
+- Verify unauthenticated API and WebSocket requests are rejected.
+- Sign in, verify built assets and health, then open `/ws/live` over WSS.
+- Invalid JSON returns a protocol error; stop acknowledges `user_stopped`.
+- Verify the default Gemini model connects with the server key, then test audio
+  with microphone permission on an HTTPS-capable browser. Model/key availability
+  is upstream-dependent; credential-free tests alone do not verify speech.
+
+Official references: https://docs.deno.com/deploy/getting_started/ and
+https://docs.deno.com/deploy/reference/builds/ .

@@ -29,6 +29,8 @@ import {
   sanitizeSecretFromText,
 } from './src/server/upstream.ts';
 
+import { createAccessAuth, sameOrigin, sessionCookie } from './src/server/auth.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -104,7 +106,38 @@ function sanitizeLang(raw: string | undefined, fallback: string): string {
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  const auth = createAccessAuth(process.env.ACCESS_PASSWORD || '', process.env.ACCESS_PASSWORD_VERSION);
+  app.use(express.json({ limit: '16kb' }));
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!auth.configured) {
+      res.status(503).json({ error: 'Access password is not configured' });
+    } else if (!sameOrigin(req)) {
+      res.status(403).json({ error: 'Cross-origin request rejected' });
+    } else {
+      next();
+    }
+  });
+  app.post('/api/auth/login', (req, res) => {
+    if (!auth.checkPassword(req.body?.password)) {
+      res.status(401).json({ error: '访问密码不正确' });
+      return;
+    }
+    res.setHeader('Set-Cookie', sessionCookie(req, auth.issue()));
+    res.json({ authenticated: true });
+  });
+  app.use('/api', (req, res, next) => {
+    if (!auth.valid(auth.token(req))) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    next();
+  });
+  app.get('/api/auth/session', (_req, res) => res.json({ authenticated: true }));
+  app.post('/api/auth/logout', (req, res) => {
+    res.setHeader('Set-Cookie', sessionCookie(req, ''));
+    res.json({ authenticated: false });
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -150,7 +183,17 @@ async function startServer() {
   }
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws/live' });
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const status = !auth.configured ? 503 : !sameOrigin(req) ? 403 :
+      !auth.valid(auth.token(req)) ? 401 : req.url?.split('?')[0] !== '/ws/live' ? 404 : 0;
+    if (status) {
+      socket.write(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
 
   wss.on('connection', (clientWs: WebSocket) => {
     let sessionType: 'chat' | 'translate' = 'chat';
