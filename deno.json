@@ -1,0 +1,9 @@
+{
+  "nodeModulesDir": "auto",
+  "lock": { "path": "./deno.lock", "frozen": true },
+  "tasks": {
+    "build": "deno run -A npm:vite@^8.3.0 build",
+    "start": "NODE_ENV=production deno run -A server.ts",
+    "test": "deno test -A tests/"
+  }
+}

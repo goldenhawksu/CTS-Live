@@ -1,5 +1,5 @@
-import dns from 'dns/promises';
-import net from 'net';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { GoogleGenAI } from '@google/genai';
 import type {
   DiscoveredModel,
