@@ -1,0 +1,6 @@
+{
+  "name": "声境 Live",
+  "description": "基于 Gemini Live 的低延迟实时语音与多模态互动对话网页应用。",
+  "requestFramePermissions": ["microphone", "camera", "display-capture"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
