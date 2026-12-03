@@ -37,13 +37,13 @@ export function sameOrigin(req: IncomingMessage): boolean {
   if (!req.headers.origin) return true; // Non-browser clients do not send Origin.
   try {
     const origin = new URL(req.headers.origin);
-    const protocol = (('encrypted' in req.socket && req.socket.encrypted) || req.headers['x-forwarded-proto'] === 'https') ? 'https:' : 'http:';
+    const protocol = (('encrypted' in req.socket && req.socket.encrypted) || req.headers['x-forwarded-proto'] === 'https' || process.env.DENO_DEPLOY === 'true') ? 'https:' : 'http:';
     return origin.protocol === protocol && origin.host === req.headers.host;
   } catch { return false; }
 }
 
 export function sessionCookie(req: IncomingMessage, token: string): string {
   // Deno Deploy terminates TLS before forwarding the request.
-  const secure = ('encrypted' in req.socket && req.socket.encrypted) || req.headers['x-forwarded-proto'] === 'https';
+  const secure = ('encrypted' in req.socket && req.socket.encrypted) || req.headers['x-forwarded-proto'] === 'https' || process.env.DENO_DEPLOY === 'true';
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? SESSION_SECONDS : 0}${secure ? '; Secure' : ''}`;
 }
