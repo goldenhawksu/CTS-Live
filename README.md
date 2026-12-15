@@ -32,6 +32,17 @@ omit `GEMINI_API_KEY`; users then enable custom upstream and enter their own
 HTTPS Gemini-compatible Base URL and key. Keys entered there are sent to this
 application's backend, so users must trust its operator.
 
+## Login-session resilience
+
+Login uses a signed, HttpOnly cookie with an eight-hour lifetime. The browser
+checks the session every minute; only an explicit HTTP 401 returns an already
+logged-in user to the login form. Network failures, HTTP 429, and temporary server
+errors leave the current workspace mounted and show a Chinese connection notice
+with manual retry. Checks time out after ten seconds and retry after 5, 10, 20,
+and then at most 30 seconds. This does not extend expired credentials or bypass
+server-side API/WebSocket authentication. A transport failure can still interrupt
+upstream audio; it must not be confused with logging out.
+
 ## Local verification
 
 Verified runtime: Deno 2.9.6. The hosted build should also use a current Deno
